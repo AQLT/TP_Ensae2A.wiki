@@ -1,4 +1,4 @@
-```
+```r
 library(zoo)
 library(tseries)
 library(lmtest)
@@ -12,7 +12,7 @@ library(patchwork)
 data <-read.csv("Data/data_tp5.csv",sep = ";")
 data$dates[1] 
 spread <- ts(data$spread, start = c(1986, 3), frequency = 12)
-dspread <- diff(spread,1) #diff ́erence premi`ere
+dspread <- diff(spread,1) # difference premiere
 
 
 ##########################
@@ -105,7 +105,7 @@ df2 <- adfTest_valid2(spread,24,"ct")
 # phi3 correspond au test b = γ = 0
 # voir https://new.mmf.lnu.edu.ua/wp-content/uploads/2018/03/enders_applied_econometric_time_series.pdf
 urca::ur.df(spread, type  = "trend",lags = 12,
-            selectlags = "AIC") |> 
+            selectlags = "AIC") %>% 
   summary() # 5 lags retenus par AIC
 
 # Dans tous cas on ne rejette pas H0 (mais a priori pas de tendance linéaire)
@@ -124,7 +124,7 @@ tseries::kpss.test(dspread, null = "Level")
 df1 <- adfTest_valid(dspread,24,"c")
 df2 <- adfTest_valid2(dspread,24,"c")
 urca::ur.df(dspread, type  = "none",lags = 12,
-            selectlags = "AIC") |> 
+            selectlags = "AIC") %>% 
   summary() 
 
 ##########################
@@ -170,35 +170,37 @@ auto.arima(spread,max.D = 0, max.P = 0, max.Q = 0)
 
 arima310 <- arima(spread,c(3,1,0),include.mean=FALSE)
 arima011 <- arima(spread,c(0,1,1),include.mean=FALSE)
-arima310 |> 
-  lmtest::coeftest() # modèle bien ajusté coef AR(3) significatif
-arima011 |> 
-  lmtest::coeftest() # modèle bien ajusté coef MA(1) significatif
+lmtest::coeftest(
+  arima310
+) # modèle bien ajusté coef AR(3) significatif
+lmtest::coeftest(
+  arima011
+) # modèle bien ajusté coef MA(1) significatif
 ##########################
 ####### Question 7 #######
 ##########################
 
-arima310 |> 
-  residuals() |>
-  Qtests(fitdf = 3)
+Qtests(residuals(
+  arima310
+),
+fitdf = 3)
 
-arima011 |> 
-  residuals() |>
-  Qtests(fitdf = 1)
+Qtests(residuals(
+  arima011
+),
+fitdf = 3)
 
 ##########################
 ####### Question 9 #######
 ##########################
 
-(arima310 |> 
-   residuals() |> 
-   autoplot() +geom_vline(xintercept = 2001+11/12,linetype="dashed",
-                          col = "red", alpha = 0.7) + 
+(autoplot(residuals(arima310)) +
+   geom_vline(xintercept = 2001+11/12,linetype="dashed",
+              col = "red", alpha = 0.7) + 
    labs(title = "ARIMA(3,1,0)")) /
-  (arima011 |> 
-     residuals() |> 
-     autoplot() +geom_vline(xintercept = 2001+11/12,linetype="dashed",
-                            col = "red", alpha = 0.7)+ 
+  (autoplot(residuals(arima011)) +
+     geom_vline(xintercept = 2001+11/12,linetype="dashed",
+                col = "red", alpha = 0.7)+ 
      labs(title = "ARIMA(0,1,1)"))
 # Il y a vraisemblablement un point atypique
 
@@ -206,20 +208,20 @@ arima310_ind <- arima(spread,c(3,1,0),include.mean=FALSE,xreg = time(spread) == 
 arima011_ind <- arima(spread,c(0,1,1),include.mean=FALSE,xreg = time(spread) == 2001+11/12)
 
 # L'indicatrice est significative
-arima310_ind |> 
-  lmtest::coeftest() # modèle bien ajusté coef AR(3) significatif
-arima011_ind |> 
-  lmtest::coeftest()
+lmtest::coeftest(
+  arima310_ind
+) # modèle bien ajusté coef AR(3) significatif
+lmtest::coeftest(
+  arima011_ind
+)
 
-(arima310_ind |> 
-    residuals() |> 
-    autoplot() +geom_vline(xintercept = 2001+11/12,linetype="dashed",
-                           col = "red", alpha = 0.7) + 
+(autoplot(residuals(arima310_ind)) +
+    geom_vline(xintercept = 2001+11/12,linetype="dashed",
+               col = "red", alpha = 0.7) + 
     labs(title = "ARIMA(3,1,0)")) /
-  (arima011_ind |> 
-     residuals() |> 
-     autoplot() +geom_vline(xintercept = 2001+11/12,linetype="dashed",
-                            col = "red", alpha = 0.7)+ 
+  (autoplot(residuals(arima011_ind)) +
+     geom_vline(xintercept = 2001+11/12,linetype="dashed",
+                                                 col = "red", alpha = 0.7)+ 
      labs(title = "ARIMA(0,1,1)"))
 
 ##########################
@@ -250,8 +252,8 @@ test_rupture <- function(order, date_break = 1995){
   )
 }
 
-test_rupture(order = c(0,1,1),date_break = 2001+11/12)
-test_rupture(order = c(3,1,0),date_break = 2001+11/12)
+round(test_rupture(order = c(0,1,1),date_break = 2001+11/12), 3)
+round(test_rupture(order = c(3,1,0),date_break = 2001+11/12), 3)
 
 #############################
 ####### TP avec fable #######
@@ -266,21 +268,16 @@ fable_mod = lapply(sprintf("(value) ~ 0 + pdq(%i,%i,%i) + PDQ(0,0,0) ", models_p
                            models_possibles[,"d"], models_possibles[,"q"]), as.formula)
 fable_mod = lapply(fable_mod, ARIMA)
 names(fable_mod) <- rownames (all_models)
-spread_ts = spread |> 
+spread_ts = spread %>% 
   as_tsibble()
-all_mod = do.call(\(...)model(spread_ts, ...), fable_mod)
-# ou :
-spread_ts %>% do.call(model, c(list(.data = .),
-                 fable_mod))
-all_mod |>
+all_mod = do.call(function (...) model(spread_ts, ...), fable_mod)
+
+all_mod %>%
   report() 
 
-all_mod |>
-  report() |> 
-  mutate(across(AIC:BIC, ~ .model[which.min(.x)])) |> 
+all_mod %>%
+  report() %>% 
+  mutate(across(AIC:BIC, ~ .model[which.min(.x)])) %>% 
   distinct(AIC, AICc, BIC)
 
-all_mod  |> 
-  accuracy() |>
-  mutate(across(ME:RMSE, ~ .x + rnorm(1)))
 ```
