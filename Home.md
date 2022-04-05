@@ -1,3 +1,5 @@
+Lien vers séries IPI CVS-CJO : https://www.insee.fr/fr/statistiques/series/108695026?CORRECTION=2238608
+
 ```r
 library(zoo)
 library(tseries)
