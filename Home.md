@@ -129,4 +129,32 @@ summary(
   urca::ur.df(dspread, type  = "none",lags = 12,
             selectlags = "AIC")
 )
+
+
+##########################
+####### Question 4 #######
+##########################
+
+autoplot(dspread) / 
+  (ggAcf(dspread) + labs(title = "ACF")  +
+     ggPacf(dspread) + labs(title = "PACF") )
+
+##########################
+####### Question 5 #######
+##########################
+
+models_possibles <- expand.grid(p = c(0,1,2,3), d = 1, q = c(0, 1, 2))
+
+evaluation_model <- function(order, x = spread, lags = 24){
+  # ici on utilise Arima plutôt que arima pour la fonction accuracy
+  model <- forecast::Arima(x, order = order,include.constant = FALSE)
+  qualite <- c(AIC(model), BIC(model), accuracy(model))
+  names(qualite) <- c("AIC", "BIC", colnames(accuracy(model)))
+  qualite
+}
+
+all_models <- data.frame(t(apply(models_possibles,1,evaluation_model)))
+rownames (all_models) <- sprintf("ARIMA(%i,%i,%i)", models_possibles[,"p"],
+                                 models_possibles[,"d"], models_possibles[,"q"])
+all_models
 ```
