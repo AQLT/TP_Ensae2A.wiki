@@ -8,6 +8,8 @@ library(forecast)
 library(ggplot2)
 library(patchwork)
 
+# Correction Q1 à 3 disponible https://github.com/AQLT/TP_Ensae2A/wiki
+
 ##########################
 ####### Question 1 #######
 ##########################
@@ -23,6 +25,7 @@ dspread <- diff(spread,1) # difference premiere
 plot(cbind(spread,dspread))
 # La série en niveau semble avoir une tendance déterministe (ou deux tendances)
 # La série différenciée pourrait être stationnaire
+
 
 ##########################
 ####### Question 3 #######
@@ -121,6 +124,10 @@ tseries::kpss.test(spread, null = "Trend") # on rejette hypothèse de stationnar
 autoplot(dspread) / 
   (ggAcf(dspread) + labs(title = "ACF")  +
      ggPacf(dspread) + labs(title = "PACF") )
+
+autoplot(spread) / 
+  (ggAcf(spread) + labs(title = "ACF")  +
+     ggPacf(spread) + labs(title = "PACF") )
 tseries::pp.test(dspread) # on rejette pas hypothèse de présence de racine unitaire
 tseries::kpss.test(dspread, null = "Level")
 df1 <- adfTest_valid(dspread,24,"c")
@@ -129,7 +136,7 @@ summary(
   urca::ur.df(dspread, type  = "none",lags = 12,
             selectlags = "AIC")
 )
-
+   
 
 ##########################
 ####### Question 4 #######
@@ -143,9 +150,9 @@ autoplot(dspread) /
 ####### Question 5 #######
 ##########################
 
-models_possibles <- expand.grid(p = c(0,1,2,3), d = 1, q = c(0, 1, 2))
+models_possibles <- expand.grid(p = c(0,1,2,3), d = 1, q = c(0, 1, 2, 3))
 
-evaluation_model <- function(order, x = spread, lags = 24){
+evaluation_model <- function(order, x = spread){
   # ici on utilise Arima plutôt que arima pour la fonction accuracy
   model <- forecast::Arima(x, order = order,include.constant = FALSE)
   qualite <- c(AIC(model), BIC(model), accuracy(model))
@@ -157,4 +164,133 @@ all_models <- data.frame(t(apply(models_possibles,1,evaluation_model)))
 rownames (all_models) <- sprintf("ARIMA(%i,%i,%i)", models_possibles[,"p"],
                                  models_possibles[,"d"], models_possibles[,"q"])
 all_models
+
+rownames(all_models)[which.min(all_models$AIC)]
+rownames(all_models)[which.min(all_models$BIC)]
+rownames(all_models)[which.min(all_models$RMSE)]
+apply(all_models,2,function(x) rownames(all_models)[which.min(x)])
+
+
+##########################
+####### Question 6 #######
+##########################
+
+# On peut retenir les deux modèles qui minimises AIC et BIC
+# Rmq : le modèle retenu par auto.arima est un ARIMA(2,1,2) qui ne minimise pas l'AIC
+auto.arima(spread,max.D = 0, max.P = 0, max.Q = 0)
+
+arima310 <- arima(spread,c(3,1,0),include.mean=FALSE)
+arima011 <- arima(spread,c(0,1,1),include.mean=FALSE)
+lmtest::coeftest(
+  arima310
+) # modèle bien ajusté coef AR(3) significatif
+lmtest::coeftest(
+  arima011
+) # modèle bien ajusté coef MA(1) significatif
+
+
+##########################
+####### Question 7 #######
+##########################
+
+Qtests(residuals(
+  arima310
+),
+fitdf = 3)
+
+Qtests(residuals(
+  arima011
+),
+fitdf = 3)
+
+##########################
+####### Question 9 #######
+##########################
+
+(autoplot(residuals(arima310)) +
+   geom_vline(xintercept = 2001+11/12,linetype="dashed",
+              col = "red", alpha = 0.7) + 
+   labs(title = "ARIMA(3,1,0)")) /
+  (autoplot(residuals(arima011)) +
+     geom_vline(xintercept = 2001+11/12,linetype="dashed",
+                col = "red", alpha = 0.7)+ 
+     labs(title = "ARIMA(0,1,1)"))
+# Il y a vraisemblablement un point atypique
+
+arima310_ind <- arima(spread,c(3,1,0),include.mean=FALSE,xreg = time(spread) == 2001+11/12)
+arima011_ind <- arima(spread,c(0,1,1),include.mean=FALSE,xreg = time(spread) == 2001+11/12)
+
+# L'indicatrice est significative
+lmtest::coeftest(
+  arima310_ind
+) # modèle bien ajusté coef AR(3) significatif
+lmtest::coeftest(
+  arima011_ind
+)
+
+(autoplot(residuals(arima310_ind)) +
+    geom_vline(xintercept = 2001+11/12,linetype="dashed",
+               col = "red", alpha = 0.7) + 
+    labs(title = "ARIMA(3,1,0)")) /
+  (autoplot(residuals(arima011_ind)) +
+     geom_vline(xintercept = 2001+11/12,linetype="dashed",
+                col = "red", alpha = 0.7)+ 
+     labs(title = "ARIMA(0,1,1)"))
+
+##########################
+####### Question 10 #######
+##########################
+
+# On peut faire un test de chow
+# Voir https://cran.r-project.org/web/packages/strucchange/vignettes/strucchange-intro.pdf
+# Voir également https://robjhyndman.com/hyndsight/structural-breaks/
+# Code à vérifier
+test_rupture <- function(order, date_break = 1995){
+  glob_mod = arima(spread,
+                   order = order, include.mean = FALSE)
+  rss <- sum(residuals(glob_mod)^2)
+  sigma2 <- glob_mod$sigma2
+  k <- length(coef(glob_mod))
+  n <- length(spread) - order[2]
+  fit1 <- arima(window(spread, end = date_break),
+                order = order, include.mean = FALSE)
+  fit2 <- arima(window(spread, start = date_break+1/12),
+                order = order, include.mean = FALSE)
+  ess <- sum(c(residuals(fit1), residuals(fit2))^2)
+  stats <- (rss - ess)/(n-2*k)
+  stats <- stats/k
+  c(stats = stats,
+    qf = qf(0.05, df1 = k, df2 = n-2*k, lower.tail = FALSE),
+    pval = 1- pf(stats, df1 = k, df2 = n-2*k)
+  )
+}
+
+round(test_rupture(order = c(0,1,1),date_break = 2001+11/12), 3)
+round(test_rupture(order = c(3,1,0),date_break = 2001+11/12), 3)
+
+#############################
+####### TP avec fable #######
+#############################
+library(fable)
+library(lubridate)
+library(dplyr)
+library(feasts)
+library(ggplot2)
+
+fable_mod = lapply(sprintf("(value) ~ 0 + pdq(%i,%i,%i) + PDQ(0,0,0) ", models_possibles[,"p"],
+                           models_possibles[,"d"], models_possibles[,"q"]), as.formula)
+fable_mod = lapply(fable_mod, ARIMA)
+names(fable_mod) <- rownames (all_models)
+spread_ts = spread %>% 
+  as_tsibble()
+all_mod = do.call(function (...) model(spread_ts, ...), fable_mod)
+
+all_mod %>%
+  report() 
+
+all_mod %>%
+  report() %>% 
+  mutate(across(AIC:BIC, ~ .model[which.min(.x)])) %>% 
+  distinct(AIC, AICc, BIC)
+
 ```
